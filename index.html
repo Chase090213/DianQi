@@ -1,0 +1,103 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>点齐 · 双表核对</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:28px 4%;background:#f2f5f4;color:#183836;font:15px/1.65 "Microsoft YaHei",sans-serif}header,nav,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #cedbd7;padding-bottom:18px}b{font-size:20px}i{background:#12675d;color:white;padding:5px 10px;border-radius:10px;font-style:normal}small,p{color:#54726e}small{margin-left:auto}h1{font-size:clamp(24px,4vw,36px);margin:25px 0 0}p{margin:4px 0 18px}main{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}article,section{background:white;border:1px solid #dce5e1;border-radius:18px;padding:20px;min-width:0}textarea{display:block;resize:vertical;width:100%;height:156px;margin:14px 0;background:#f8faf9;border:1px solid #d0deda;border-radius:9px;font:14px/1.7 monospace;padding:10px;tab-size:10;white-space:pre}button,select,input{font:inherit;border:1px solid #cddcd8;background:white;border-radius:9px;padding:7px 12px;color:inherit;max-width:100%}select{max-width:35%}button{cursor:pointer}button:hover{border-color:#12675d;background:#e4f5ed}.go,.go:hover{background:#10675d;color:white;padding:10px 22px}button:disabled{opacity:.45;cursor:default}section{margin:20px 0}nav{margin:16px 0}nav button{background:#eef6f4;border:none}nav .on{background:#193d38;color:white}table{border-collapse:collapse;width:100%;text-align:left;font-size:14px;white-space:nowrap}td{white-space:pre-wrap;min-width:82px;overflow-wrap:anywhere}td,th{padding:10px;border-bottom:1px solid #e2ece8}th{position:sticky;top:0;background:#f0f5f3}td:first-child{color:#98511c;font-weight:bold}tr.ok td:first-child{color:#127664}#msg{color:#9a4914}summary{cursor:pointer}label{font-size:14px}.right{margin-left:auto}@media(max-width:680px){main{grid-template-columns:1fr}article,section{padding:14px}body{padding:15px}}
+</style>
+<header><i>✓✓</i><b>点齐</b> 双表核对 <small>离线版 1.1　·　数据只在本页处理</small></header>
+<h1>报名和签到，谁还没对上？</h1><p>从 Excel 或 WPS 复制两块含表头的数据，分别粘贴。每人一行，建议使用唯一编号。</p>
+<div class="bar"><button id="demo">试用虚构名单</button><button id="clear">清空</button><label class="right"><input id="fold" type="checkbox" checked> 忽略编号大小写</label></div>
+<label><input id="width" type="checkbox" checked> 统一全角英数和标点</label>　<label><input id="space" type="checkbox"> 忽略姓名内部空白</label><main></main><div class="bar"><button class="go" id="run">开始核对 →</button><span id="msg" role="status"></span></div>
+<section><div class="bar"><b>核对结果</b><button class="right" id="save" disabled>导出当前筛选 · Excel XML</button></div><nav></nav><div style="overflow:auto;max-height:390px"><table></table></div><p id="note">试用示例时留意 003 号，同一编号对应两个不同姓名。</p></section>
+<details><summary>如何判定重复、缺席和姓名差异？</summary><p>编号去首尾空白，保留内部空格和前导零。请在源表确认 001 没有变成 1。姓名列可不选，若选请两边都选。仅核对选中的字段。相同编号聚在一起，重复不计为已核对，仍可在单侧筛选中找到。空编号逐行列出。仅报名代表签到表没有此编号，不能直接断定缺席。</p><p>行号从粘贴区首行起算，引号包裹的多行单元格算一行。首个非空行为表头，空行跳过。姓名空白或同一编号对应多个姓名均标为待查，繁简字不自动合并。仅接受制表符分列的普通文本，每表最多 5000 行数据，支持表格复制时带双引号的换行，请先取消合并单元格。短行按末尾缺列处理，请核实提示。导出文件用 Excel 打开，编号为文本，可另存为 xlsx。刷新或关闭前请导出。</p></details>
+<script>
+const $=s=>document.querySelector(s),el=t=>document.createElement(t)
+for(let i of [0,1])$('main').innerHTML+='<article><b>'+['A　报名表','B　签到表'][i]+'</b><textarea autocomplete="off" aria-label="'+['报名表','签到表'][i]+'" placeholder="粘贴表头和数据…"></textarea>编号 <select aria-label="编号"></select>　姓名 <select aria-label="姓名"></select></article>'
+const cards=[...document.querySelectorAll('article')],fields=c=>[...c.querySelectorAll('select')]
+function splitTable(t){
+let list=[],r=[],v='',quoted=false,end=false,atStart=true
+t=t.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')
+if(t.length>3000000)throw Error('请分批核对，每表不超过 300 万字符')
+for(let i=0;i<=t.length;i++){
+ let ch=i===t.length?'\n':t[i]
+ if(quoted){
+  if(ch==='"'){if(t[i+1]==='"'){v+='"';i++}else{quoted=false;end=true}}
+  else v+=ch
+ }else if(ch==='\t'||ch==='\n'){
+  r.push(v);v='';atStart=true;end=false
+  if(r.length>100)throw Error('请限制在 100 列内')
+  if(ch==='\n'){list.push(r);r=[];if(list.length>5002)throw Error('请分批粘贴，每表最多 5000 行数据')}
+ }else if(end)throw Error('第 '+(list.length+1)+' 行引号后有多余内容，请重新复制')
+ else if(ch==='"'&&atStart){quoted=true;atStart=false}
+ else{v+=ch;atStart=false}
+}
+if(quoted)throw Error('引号不完整，请重新复制整块区域')
+return list}
+function parse(t){
+let rows=splitTable(t),ix=rows.findIndex(r=>r.some(x=>x.trim()))
+if(ix<0)throw Error('请粘贴表头和数据')
+let h=rows[ix].map(x=>x.trim()),short=0
+rows=rows.map((r,i)=>i<=ix?[]:r)
+if(!rows.some(r=>r.some(x=>x.trim())))throw Error('表头下没有数据')
+rows.forEach((r,i)=>{
+ if(!r.some(x=>x.trim()))return
+ if(r.length>h.length&&r.slice(h.length).some(x=>x.trim()))throw Error('第 '+(i+1)+' 行超出表头，请检查列对齐')
+ if(r.length<h.length){short++;while(r.length<h.length)r.push('')}
+})
+if(rows.filter(r=>r.some(x=>x.trim())).length>5000)throw Error('最多 5000 行数据')
+return {h,rows,short}}
+function norm(x,w){return w?x.replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replaceAll('　',' ').trim():x.trim()}
+function compare(pair,fold,width=true,space=false){
+let m=new Map()
+pair.forEach(({rows,k,n},j)=>rows.forEach((r,i)=>{
+if(!r.some(x=>x.trim()))return
+let id=norm(r[k],width),key=id?(fold?id.toUpperCase():id):Symbol()
+if(!m.has(key))m.set(key,[[],[]])
+m.get(key)[j].push([i+1,r[k],n<0?'':r[n]])
+}))
+return [...m.values()].map(([a,b])=>{
+let tags=[],id=(a[0]||b[0])[1].trim()
+if(!id)tags.push('空编号')
+else{
+if(!b.length)tags.push('仅报名')
+if(!a.length)tags.push('仅签到')
+if(a.length>1||b.length>1)tags.push('重复')
+}
+if(pair[0].n>=0){
+ let names=[...a,...b].map(r=>{let x=norm(r[2],width);return space?x.replace(/\s+/g,''):x})
+ if(names.includes('')||new Set(names).size>1)tags.push('姓名待查')
+}
+if(!tags.length)tags.push('已核对')
+return {tags,a,b}
+})}
+let data=[],view=[],filter='全部'
+function reset(){data=[];view=[];$('nav').replaceChildren();$('table').replaceChildren();$('#save').disabled=true;$('#note').textContent='等待核对';$('#msg').textContent=''}
+function setup(c){reset();let [k,n]=fields(c),h=['']
+try{h=splitTable(c.querySelector('textarea').value).find(r=>r.some(x=>x.trim()))||h}catch(e){$('#msg').textContent=e.message}
+for(let s of [k,n]){s.replaceChildren();if(s===n)s.add(new Option('不核对',-1));h.forEach((v,i)=>s.add(new Option((i+1)+' · '+v.slice(0,25),i)))}
+k.value=Math.max(0,h.findIndex(x=>/编号|学号|工号|^id$/i.test(x)))
+let j=h.findIndex(x=>/姓名|名字|name/i.test(x));n.value=j==k.value?-1:j}
+cards.forEach(c=>{setup(c);c.querySelector('textarea').oninput=()=>setup(c);fields(c).forEach(s=>s.onchange=reset)})
+for(let id of ['#fold','#width','#space'])$(id).onchange=reset
+const header=['结果','报名行','报名编号','报名姓名','签到行','签到编号','签到姓名']
+function lines(g){return Array.from({length:Math.max(g.a.length,g.b.length)},(_,i)=>[g.tags.join(' · '),...g.a[i]||['','',''],...g.b[i]||['','','']])}
+function show(f){
+filter=f;view=data.filter(g=>f==='全部'||g.tags.includes(f));$('nav').replaceChildren()
+for(let t of ['全部','仅报名','仅签到','重复','空编号','姓名待查','已核对']){
+let btn=el('button');btn.textContent=t+' '+(t==='全部'?data.length:data.filter(g=>g.tags.includes(t)).length);btn.className=t===f?'on':'';btn.onclick=()=>show(t);$('nav').append(btn)}
+let table=$('table');table.replaceChildren()
+let rows=view.flatMap(lines)
+;[header,...rows.slice(0,200)].forEach((r,i)=>{let tr=table.insertRow();if(r[0]==='已核对')tr.className='ok';for(let v of r){let td=el(i?'td':'th');td.textContent=v;tr.append(td)}})
+$('#save').disabled=!rows.length;$('#note').textContent='当前 '+view.length+' 组，共 '+rows.length+' 行。重复组按原顺序并排，行间不代表配对。筛选可重叠。'+(rows.length>200?'仅预览前 200 行，导出包含全部筛选结果。':'')}
+function run(){reset();try{
+let pair=cards.map((c,i)=>{try{let [k,n]=fields(c).map(s=>+s.value);if(k===n)throw Error('编号与姓名请选择不同列');return {...parse(c.querySelector('textarea').value),k,n}}catch(e){throw Error((i?'签到表':'报名表')+' · '+e.message)}})
+if((pair[0].n<0)!==(pair[1].n<0))throw Error('姓名请同时选择或同时关闭')
+data=compare(pair,$('#fold').checked,$('#width').checked,$('#space').checked);show('全部');$('#msg').textContent=pair[0].n<0?'仅按编号核对，未检查姓名':'已按编号和姓名核对'
+let count=pair[0].short+pair[1].short
+if(count)$('#msg').textContent+=' · '+count+' 行缺列，已按末尾补空，请核实列对齐'
+}catch(e){$('#msg').textContent=e.message}}
+$('#run').onclick=run
+function fill(v){if(cards.some(c=>c.querySelector('textarea').value)&&!confirm('替换当前两张表？'))return false;cards.forEach((c,i)=>{c.querySelector('textarea').value=v[i];setup(c)});return true}
+$('#clear').onclick=()=>fill(['',''])
+$('#demo').onclick=()=>{if(fill(['学号\t姓名\n001\t林夏\n002\t叶青\n003\t周宁\n003\t周柠\n004\t沈禾\n\t江月','编号\t姓名\n００１\t林夏\n003\t周宁\n004\t沈和\n005\t苏晴']))run()}
+function xml(rows){return '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="核对清单"><Table ss:ExpandedColumnCount="7" ss:ExpandedRowCount="'+rows.length+'"><Column ss:Width="120" ss:Span="6"/>'+rows.map(r=>'<Row>'+r.map(x=>'<Cell><Data ss:Type="String">'+String(x).replace(/[\x00-\x08\x0b-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet></Workbook>'}
+$('#save').onclick=()=>{let a=el('a');a.href=URL.createObjectURL(new Blob([xml([header,...view.flatMap(lines)])],{type:'application/xml'}));a.download='点齐-'+filter+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+</script></html>
